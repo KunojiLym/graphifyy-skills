@@ -290,7 +290,7 @@ AST refresh alone does not produce semantic documentation relationships.
 ## Upstream path
 
 Stock Graphify v8 (0.9.123 as of 2026-11-28) still skips `.ipynb` and has no
-Lakeview `.lvdash.json` SQL extractor. 0.9.123 (with 0.9.96–0.9.110) adds
+Lakeview `.lvdash.json` SQL extractor. 0.9.123 (with 0.9.96–0.9.122) adds
 weakest-hop path confidence and parallel-edge `also_seen` provenance,
 centralises LLM rationale credential redaction, fixes case-distinct
 type/function node ids and JVM cross-file import resolution, incremental
