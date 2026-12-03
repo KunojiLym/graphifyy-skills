@@ -15,16 +15,16 @@ Each notebook cell is routed to the extractor that fits it:
 
 | Cell | Sidecar | Extraction |
 |------|---------|------------|
-| code cell | `<stem>.ipynb.py` | tree-sitter **AST** (functions, classes, calls) — free, line-accurate |
+| unmarked code cell | kernel-language sidecar; Python if metadata is absent | AST where supported; unknown languages retained as fenced text |
 | markdown cell / `%md` | `<stem>.ipynb.md` | semantic concept extraction |
 | `%sql` cell | `<stem>.ipynb.sql` | SQL AST |
 | `%sh` / `%bash` cell | `<stem>.ipynb.sh` | shell AST |
 | `%scala` cell | `<stem>.ipynb.scala` | Scala AST |
 | `%r` cell | `<stem>.ipynb.r` | R AST |
 
-This is strictly better than treating a notebook as one opaque blob: code cells
-get real AST nodes, prose gets semantic nodes, and Databricks `%sql`/`%md`/`%sh`
-magics land in the right language.
+This representation exposes supported code to AST parsers and recognised whole-cell
+magics to their language extractors. Language grouping loses cross-language
+execution order. Semantic nodes require a separate semantic extraction pass.
 
 ## Usage
 
@@ -234,6 +234,25 @@ The sidecars are build artifacts. In your final summary, remind the user:
 *.ipynb.r
 ```
 
+## Interpretation and freshness
+
+Unmarked code cells use supported `language_info.name` or `kernelspec.language`
+metadata. Explicit recognised cell magics override it. Missing metadata retains
+the Python default; an unknown declared language is fenced as text in Markdown.
+The converter never executes notebook cells. Outputs are omitted, but source and
+Markdown may still contain credentials or personal data.
+
+Grouping preserves order within each language, not across languages. Original
+cell numbers are markers, not a full source map or dependency graph. Dashboard
+SQL matching is partial and can miss dynamic references or misread comments;
+widget layout and complete runtime lineage are outside this representation.
+
+Only nonempty language buckets are written. When a notebook loses a language,
+its old sidecar can remain. Prefer a fresh dedicated `--outdir` for each scan;
+verify representative known relationships before trusting results. Do not use
+`--clean` in a directory containing hand-authored files with sidecar-like names.
+AST refresh alone does not produce semantic documentation relationships.
+
 ## Limitations (state these honestly)
 
 - **Source locations point to the sidecar**, not the original notebook cell. Each
@@ -261,10 +280,10 @@ Native support is proposed in
 lands, this skill remains the working path. Do not claim native notebook support
 is already on v8.
 
-PR 1498 is a weaker native path: one markdown sidecar classified as a document
+PR 1498 uses a single-document representation: one markdown sidecar classified as a document
 (semantic extraction, kernel-language fenced code, outputs stripped). It does
 not split cells into per-language AST sidecars and does not route Databricks
-`%sql`/`%md`/`%sh` magics. This skill stays strictly better even after 1498
+`%sql`/`%md`/`%sh` magics. This skill remains a complementary representation after 1498
 merges. Keep using `/ipynb-graphify` for notebooks-as-code.
 
 Graphify lives at [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify).

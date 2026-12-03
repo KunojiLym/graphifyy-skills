@@ -20,7 +20,7 @@ Splits Jupyter/Databricks notebooks into per-language sidecar files, preserving 
 
 | Cell Type | Sidecar | Extraction |
 |-----------|---------|-----------|
-| Code cell | `<stem>.ipynb.py` | Tree-sitter AST (functions, classes, calls) |
+| Unmarked code cell | Supported kernel-language sidecar; Python if metadata is absent | AST where supported; unknown languages retained as fenced text |
 | Markdown / `%md` | `<stem>.ipynb.md` | Semantic concept extraction |
 | `%sql` | `<stem>.ipynb.sql` | SQL AST (table references) |
 | `%sh` / `%bash` | `<stem>.ipynb.sh` | Shell AST |
@@ -154,7 +154,26 @@ Sidecar writes use `lib/safe_write.py`: outputs stay under the scan root or `--o
 
 Native notebook support is proposed in [Graphify-Labs/graphify#1498](https://github.com/Graphify-Labs/graphify/pull/1498) (`KunojiLym feat/ipynb-notebook-support` → `v8`; open, not merged). Until it lands, stock Graphify still drops `.ipynb`.
 
-That PR is a weaker path: one markdown sidecar classified as a document (semantic extraction, kernel-language fenced code, outputs stripped). It does not split cells into per-language AST sidecars and does not route Databricks `%sql`/`%md`/`%sh` magics. These skills stay strictly better even after 1498 merges — per-language AST sidecars + magic routing, and Lakeview coverage unique to `databricks-graphify`. Use `/ipynb-graphify` or `/databricks-graphify`; do not open a new PR to `safishamsi/graphify`. Graphify itself lives at [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify).
+That PR uses a different representation: one markdown sidecar classified as a document (semantic extraction, kernel-language fenced code, outputs stripped). It does not split cells into per-language AST sidecars and does not route Databricks `%sql`/`%md`/`%sh` magics. These skills provide per-language AST inputs and dashboard query extraction, while a single document preserves cross-language cell order. Choose the representation for the question; neither establishes complete runtime lineage. Use `/ipynb-graphify` or `/databricks-graphify`; do not open a new PR to `safishamsi/graphify`. Graphify itself lives at [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify).
+
+## Interpretation and freshness
+
+Unmarked code cells use supported `language_info.name` or `kernelspec.language`
+metadata. Explicit recognised cell magics override it. Missing metadata retains
+the Python default; an unknown declared language is fenced as text in Markdown.
+The converter never executes notebook cells. Outputs are omitted, but source and
+Markdown may still contain credentials or personal data.
+
+Grouping preserves order within each language, not across languages. Original
+cell numbers are markers, not a full source map or dependency graph. Dashboard
+SQL matching is partial and can miss dynamic references or misread comments;
+widget layout and complete runtime lineage are outside this representation.
+
+Only nonempty language buckets are written. When a notebook loses a language,
+its old sidecar can remain. Prefer a fresh dedicated `--outdir` for each scan;
+verify representative known relationships before trusting results. Do not use
+`--clean` in a directory containing hand-authored files with sidecar-like names.
+AST refresh alone does not produce semantic documentation relationships.
 
 ## Limitations
 
