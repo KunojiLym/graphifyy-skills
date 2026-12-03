@@ -15,16 +15,16 @@ Each notebook cell is routed to the extractor that fits it:
 
 | Cell | Sidecar | Extraction |
 |------|---------|------------|
-| code cell | `<stem>.ipynb.py` | tree-sitter **AST** (functions, classes, calls) — free, line-accurate |
+| unmarked code cell | kernel-language sidecar; Python if metadata is absent | AST where supported; unknown languages retained as fenced text |
 | markdown cell / `%md` | `<stem>.ipynb.md` | semantic concept extraction |
 | `%sql` cell | `<stem>.ipynb.sql` | SQL AST |
 | `%sh` / `%bash` cell | `<stem>.ipynb.sh` | shell AST |
 | `%scala` cell | `<stem>.ipynb.scala` | Scala AST |
 | `%r` cell | `<stem>.ipynb.r` | R AST |
 
-This is strictly better than treating a notebook as one opaque blob: code cells
-get real AST nodes, prose gets semantic nodes, and Databricks `%sql`/`%md`/`%sh`
-magics land in the right language.
+This representation exposes supported code to AST parsers and recognised whole-cell
+magics to their language extractors. Language grouping loses cross-language
+execution order. Semantic nodes require a separate semantic extraction pass.
 
 ## Usage
 
@@ -183,14 +183,14 @@ label → report (see the graphify skill). It picks up `.ipynb.py` / `.ipynb.md`
 / … sidecars; original `.ipynb` files remain skipped.
 
 If `graphify-out/graph.json` already exists for this project, prefer **`/graphify <target> --update`**
-so graphify 0.9.111's content-only incremental re-extract picks up new sidecars without a full rebuild.
+so graphify 0.9.123's content-only incremental re-extract picks up new sidecars without a full rebuild.
 
 **Optional project-local post-label hook:** some workspaces keep a custom
 `graphify-out/_consolidate_communities.py`. That script is **not** part of stock Graphify.
 Only run it when the user explicitly maintains it and the base graphify skill documents it
 for that repo; do not treat it as a required step of `/ipynb-graphify`.
 
-### Step 4 — Verify relationships (graphify 0.9.111)
+### Step 4 — Verify relationships (graphify 0.9.123)
 
 After the graph build, sanity-check Databricks value with supported CLI commands
 (run from the project root where `graphify-out/graph.json` lives):
@@ -234,6 +234,25 @@ The sidecars are build artifacts. In your final summary, remind the user:
 *.ipynb.r
 ```
 
+## Interpretation and freshness
+
+Unmarked code cells use supported `language_info.name` or `kernelspec.language`
+metadata. Explicit recognised cell magics override it. Missing metadata retains
+the Python default; an unknown declared language is fenced as text in Markdown.
+The converter never executes notebook cells. Outputs are omitted, but source and
+Markdown may still contain credentials or personal data.
+
+Grouping preserves order within each language, not across languages. Original
+cell numbers are markers, not a full source map or dependency graph. Dashboard
+SQL matching is partial and can miss dynamic references or misread comments;
+widget layout and complete runtime lineage are outside this representation.
+
+Only nonempty language buckets are written. When a notebook loses a language,
+its old sidecar can remain. Prefer a fresh dedicated `--outdir` for each scan;
+verify representative known relationships before trusting results. Do not use
+`--clean` in a directory containing hand-authored files with sidecar-like names.
+AST refresh alone does not produce semantic documentation relationships.
+
 ## Limitations (state these honestly)
 
 - **Source locations point to the sidecar**, not the original notebook cell. Each
@@ -247,8 +266,8 @@ The sidecars are build artifacts. In your final summary, remind the user:
 
 ## Native Graphify path (PR 1498)
 
-Stock Graphify v8 (0.9.111 as of 2026-11-15) still skips `.ipynb` — it is in
-neither `CODE_EXTENSIONS` nor `DOC_EXTENSIONS`. 0.9.111 (with 0.9.96–0.9.110)
+Stock Graphify v8 (0.9.123 as of 2026-11-28) still skips `.ipynb` — it is in
+neither `CODE_EXTENSIONS` nor `DOC_EXTENSIONS`. 0.9.123 (with 0.9.96–0.9.122)
 adds weakest-hop path confidence and parallel-edge `also_seen` provenance,
 centralises LLM rationale credential redaction, fixes case-distinct
 type/function node ids and JVM cross-file import resolution, incremental
@@ -261,10 +280,10 @@ Native support is proposed in
 lands, this skill remains the working path. Do not claim native notebook support
 is already on v8.
 
-PR 1498 is a weaker native path: one markdown sidecar classified as a document
+PR 1498 uses a single-document representation: one markdown sidecar classified as a document
 (semantic extraction, kernel-language fenced code, outputs stripped). It does
 not split cells into per-language AST sidecars and does not route Databricks
-`%sql`/`%md`/`%sh` magics. This skill stays strictly better even after 1498
+`%sql`/`%md`/`%sh` magics. This skill remains a complementary representation after 1498
 merges. Keep using `/ipynb-graphify` for notebooks-as-code.
 
 Graphify lives at [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify).

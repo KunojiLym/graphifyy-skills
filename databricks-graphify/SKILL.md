@@ -206,7 +206,7 @@ If `dashboards` is 0, say so and continue — the path may still have notebooks 
 Invoke the **graphify** skill on the same scan target, forwarding extra flags.
 
 If `graphify-out/graph.json` already exists, prefer **`/graphify <target> --update`**
-(graphify 0.9.111 content-only incremental re-extract). Otherwise run a full `/graphify <target>`.
+(graphify 0.9.123 content-only incremental re-extract). Otherwise run a full `/graphify <target>`.
 
 The update picks up new `.ipynb.*` and `.lvdash.*` sidecars via AST (SQL/Python) and semantic
 extraction (`.md` sidecars).
@@ -217,7 +217,7 @@ that script and the base graphify skill documents it; `/databricks-graphify` doe
 
 ### Step 4 — Summarise and verify Databricks-specific graph value
 
-Verify claims with graphify 0.9.111 CLI (not invented wrappers):
+Verify claims with graphify 0.9.123 CLI (not invented wrappers):
 
 ```bash
 graphify query "lakeview dashboard gold tables" --graph graphify-out/graph.json
@@ -234,7 +234,7 @@ In your final message, call out what the graph should expose, citing query/expla
 - Bundle YAML such as `dashboards.yml` (**EXTRACTED** by graphify's YAML/doc extractors when present).
 
 Distinguish **EXTRACTED** (parser/AST) vs **INFERRED** (semantic doc edges). Parallel SQL→table
-edges may include `also_seen` provenance in 0.9.111 when the same reference appears in multiple
+edges may include `also_seen` provenance in 0.9.123 when the same reference appears in multiple
 sidecars.
 
 State limitations honestly (see below).
@@ -258,6 +258,25 @@ Sidecars are build artifacts. Remind the user:
 *.lvdash.md
 ```
 
+## Interpretation and freshness
+
+Unmarked code cells use supported `language_info.name` or `kernelspec.language`
+metadata. Explicit recognised cell magics override it. Missing metadata retains
+the Python default; an unknown declared language is fenced as text in Markdown.
+The converter never executes notebook cells. Outputs are omitted, but source and
+Markdown may still contain credentials or personal data.
+
+Grouping preserves order within each language, not across languages. Original
+cell numbers are markers, not a full source map or dependency graph. Dashboard
+SQL matching is partial and can miss dynamic references or misread comments;
+widget layout and complete runtime lineage are outside this representation.
+
+Only nonempty language buckets are written. When a notebook loses a language,
+its old sidecar can remain. Prefer a fresh dedicated `--outdir` for each scan;
+verify representative known relationships before trusting results. Do not use
+`--clean` in a directory containing hand-authored files with sidecar-like names.
+AST refresh alone does not produce semantic documentation relationships.
+
 ## Limitations
 
 - **Sidecar `source_location`**, not original `.ipynb` / `.lvdash.json` path. SQL blocks
@@ -265,13 +284,13 @@ Sidecars are build artifacts. Remind the user:
 - **Widget-level logic** (fields, expressions, filters on pages) is not extracted — only
   `datasets[].queryLines` SQL and page display names.
 - **No `%run` edges** between notebooks (ipynb-graphify limitation).
-- **`dashboards.yml`** is already parsed by graphify as YAML docs; this skill does not
+- **`dashboards.yml`** follows stock Graphify YAML handling; this skill does not
   duplicate it — the new value is linking **Lakeview query SQL** to gold tables.
 
 ## Upstream path
 
-Stock Graphify v8 (0.9.111 as of 2026-11-15) still skips `.ipynb` and has no
-Lakeview `.lvdash.json` SQL extractor. 0.9.111 (with 0.9.96–0.9.110) adds
+Stock Graphify v8 (0.9.123 as of 2026-11-28) still skips `.ipynb` and has no
+Lakeview `.lvdash.json` SQL extractor. 0.9.123 (with 0.9.96–0.9.122) adds
 weakest-hop path confidence and parallel-edge `also_seen` provenance,
 centralises LLM rationale credential redaction, fixes case-distinct
 type/function node ids and JVM cross-file import resolution, incremental
@@ -284,13 +303,12 @@ Native notebook support is proposed in
 lands, this skill remains the working path. Do not claim native notebook support
 is already on v8.
 
-PR 1498 is a weaker native path: one markdown sidecar / docs pass (semantic
+PR 1498 uses a single-document representation: one markdown sidecar / docs pass (semantic
 extraction, kernel-language fenced code, outputs stripped). It does not split
 cells into per-language AST sidecars and does not route Databricks
-`%sql`/`%md`/`%sh` magics. This skill stays strictly better even after 1498
-lands — per-language AST sidecars + magic routing — and Lakeview coverage
-remains unique to `/databricks-graphify`. Keep using this skill for Databricks
-workspaces.
+`%sql`/`%md`/`%sh` magics. This skill provides complementary per-language AST inputs
+and dashboard query extraction. A single document preserves cross-language
+cell order; neither representation proves complete runtime lineage.
 
 Graphify lives at [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify).
 Do not open a new PR to `safishamsi/graphify`.
