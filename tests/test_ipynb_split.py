@@ -62,3 +62,35 @@ def test_repo_paths_agree_with_claude_layout() -> None:
     root = repo_root_from_script(SCRIPT)
     assert ipynb_split_script(root) == SCRIPT
     assert lvdash_split_script(root).is_file()
+
+
+def test_kernel_language_and_magic_override(tmp_path: Path) -> None:
+    nb = tmp_path / "scala.ipynb"
+    nb.write_text(json.dumps({"metadata": {"language_info": {"name": "scala"}}, "cells": [
+        {"cell_type": "code", "source": "val total = 2"},
+        {"cell_type": "code", "source": "%sql\nSELECT * FROM gold.metrics"},
+    ]}), encoding="utf-8")
+    summary = _run(str(nb))
+    assert summary["results"][0]["counts"] == {"scala": 1, "sql": 1}
+    assert "val total" in nb.with_suffix(".ipynb.scala").read_text(encoding="utf-8")
+    assert not nb.with_suffix(".ipynb.py").exists()
+
+
+def test_unknown_kernel_retained_as_fenced_source(tmp_path: Path) -> None:
+    nb = tmp_path / "julia.ipynb"
+    nb.write_text(json.dumps({"metadata": {"kernelspec": {"language": "julia"}}, "cells": [
+        {"cell_type": "code", "source": "x = 1\n```\nx + 2"},
+    ]}), encoding="utf-8")
+    _run(str(nb))
+    text = nb.with_suffix(".ipynb.md").read_text(encoding="utf-8")
+    assert "````text\nx = 1\n```\nx + 2\n````" in text
+    assert not nb.with_suffix(".ipynb.py").exists()
+
+
+def test_invalid_notebook_reports_failure(tmp_path: Path) -> None:
+    nb = tmp_path / "bad.ipynb"
+    nb.write_text("[]", encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(SCRIPT), str(nb)], capture_output=True, text=True)
+    assert proc.returncode == 1
+    assert json.loads(proc.stdout)["errors"]
+    assert not list(tmp_path.glob("*.ipynb.*"))
