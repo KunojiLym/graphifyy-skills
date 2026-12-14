@@ -21,7 +21,6 @@ import argparse
 import json
 import re
 import sys
-import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -71,7 +70,19 @@ def _source_to_text(source) -> str:
     return ""
 
 
-def _classify(cell_type: str, text: str) -> tuple[str, str]:
+def _kernel_bucket(notebook: dict) -> str:
+    """Use supported notebook metadata; retain unknown languages as fenced prose."""
+    meta = notebook.get("metadata")
+    meta = meta if isinstance(meta, dict) else {}
+    for key, field in (("language_info", "name"), ("kernelspec", "language")):
+        value = meta.get(key)
+        language = value.get(field) if isinstance(value, dict) else None
+        if isinstance(language, str) and language.strip():
+            return MAGIC_TO_BUCKET.get(language.strip().lower(), "unknown")
+    return "py"  # Compatibility for metadata-free Python exports.
+
+
+def _classify(cell_type: str, text: str, default_bucket: str = "py") -> tuple[str, str]:
     """Return (bucket, body) for a cell, stripping a recognised whole-cell magic."""
     if cell_type == "markdown":
         return "md", text
@@ -88,7 +99,11 @@ def _classify(cell_type: str, text: str) -> tuple[str, str]:
             first_nl = stripped.find("\n")
             body = stripped[first_nl + 1:] if first_nl != -1 else ""
             return bucket, body
-    return "py", text
+    if default_bucket == "unknown":
+        longest = max((len(m.group(0)) for m in re.finditer(r"`+", text)), default=0)
+        fence = "`" * max(3, longest + 1)
+        return "md", f"{fence}text\n{text}\n{fence}"
+    return default_bucket, text
 
 
 def _sanitise_py(text: str) -> str:
@@ -110,7 +125,7 @@ def convert_notebook(
     except (json.JSONDecodeError, OSError) as exc:
         return {"notebook": str(nb_path), "error": str(exc), "written": []}
 
-    cells = nb.get("cells")
+    cells = nb.get("cells") if isinstance(nb, dict) else None
     if not isinstance(cells, list):
         return {"notebook": str(nb_path), "error": "not a notebook (no cells)", "written": []}
 
@@ -119,6 +134,7 @@ def convert_notebook(
     except ValueError:
         rel = nb_path.name
 
+    default_bucket = _kernel_bucket(nb)
     buckets: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
     for i, cell in enumerate(cells):
@@ -127,7 +143,7 @@ def convert_notebook(
         text = _source_to_text(cell.get("source", ""))
         if not text.strip():
             continue
-        bucket, body = _classify(cell.get("cell_type", ""), text)
+        bucket, body = _classify(cell.get("cell_type", ""), text, default_bucket)
         if not bucket or not body.strip():
             continue
         if bucket == "py":
@@ -224,7 +240,7 @@ def main(argv=None) -> int:
         "results": results,
     }
     print(json.dumps(summary, indent=2))
-    return 0
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":
