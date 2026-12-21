@@ -266,7 +266,7 @@ AST refresh alone does not produce semantic documentation relationships.
 
 ## Native Graphify path (PR 1498)
 
-Stock Graphify v8 (0.9.130 as of 2026-12-13) still skips `.ipynb` — it is in
+Stock Graphify v8 (0.9.132 as of 2026-12-21) still skips `.ipynb` — it is in
 neither `CODE_EXTENSIONS` nor `DOC_EXTENSIONS`. 0.9.130 (with 0.9.96–0.9.129)
 adds weakest-hop path confidence and parallel-edge `also_seen` provenance,
 centralises LLM rationale credential redaction, fixes case-distinct
